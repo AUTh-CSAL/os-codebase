@@ -45,3 +45,4 @@ entry("uptime");
 entry("sync");
 entry("time");
 entry("getprocs"); # Lab 3
+entry("kmemstat"); # Lab 4

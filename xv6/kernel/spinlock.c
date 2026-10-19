@@ -14,6 +14,8 @@ initlock(struct spinlock *lk, char *name)
   lk->name = name;
   lk->locked = 0;
   lk->cpu = 0;
+  lk->nacquire = 0;
+  lk->nspin = 0;
 }
 
 // Acquire the lock.
@@ -34,8 +36,13 @@ acquire(struct spinlock *lk)
   // the C compiler and the processor to not move loads or stores
   // past this point, to ensure that the critical section's memory
   // references happen strictly after the lock is acquired.
-  while (__atomic_exchange_n(&lk->locked, 1, __ATOMIC_ACQUIRE) != 0)
-    ;
+  while (__atomic_exchange_n(&lk->locked, 1, __ATOMIC_ACQUIRE) != 0) {
+    // TODO (Lab 4): the lock is held by another processor; count this
+    // failed attempt in lk->nspin. Careful: other processors may be
+    // spinning on the same lock right now.
+  }
+
+  // TODO (Lab 4): count this acquisition in lk->nacquire.
 
   // Record info about lock acquisition for holding() and debugging.
   lk->cpu = mycpu();

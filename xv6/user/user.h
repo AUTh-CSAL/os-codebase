@@ -27,6 +27,8 @@ int uptime(void);
 int sync(void);
 uint64 time(void);
 int getprocs(void); // Lab 3
+struct kmemstat;
+int kmemstat(struct kmemstat *); // Lab 4
 
 // ulib.c
 int stat(const char *, struct stat *);

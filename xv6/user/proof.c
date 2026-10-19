@@ -9,6 +9,9 @@
 
 #include "kernel/types.h"
 #include "kernel/stat.h"
+#include "kernel/riscv.h"
+#include "kernel/memlayout.h"
+#include "kernel/kmemstat.h"
 #include "user/user.h"
 
 // Fingerprint of the installation: the Makefile passes a hash of the Linux
@@ -241,6 +244,96 @@ lab3(const char *nonce, uint64 *e)
   return 0;
 }
 
+// Lab 4: two children allocate and free k pages, r times each (k and r
+// from the code). Every allocation and every free acquires the
+// allocator's lock, so your counter in acquire() must have counted at
+// least 4*k*r acquisitions, and no page may be lost.
+static int
+lab4(const char *nonce, uint64 *e)
+{
+  int k = hexval(nonce) % 8 + 4;          // 4 .. 11 pages
+  int rounds = hexval(nonce) / 8 % 50 + 50; // 50 .. 99 rounds
+  struct kmemstat before, after;
+
+  if (kmemstat(&before) < 0)
+    return fail("kmemstat() failed");
+  for (int i = 0; i < 2; i++) {
+    int pid = fork();
+    if (pid < 0)
+      return fail("fork failed");
+    if (pid == 0) {
+      for (int r = 0; r < rounds; r++) {
+        if (sbrk(k * 4096) == SBRK_ERROR)
+          exit(1);
+        sbrk(-k * 4096);
+      }
+      exit(0);
+    }
+  }
+  wait(0);
+  wait(0);
+  kmemstat(&after);
+
+  uint64 acq = after.nacquire - before.nacquire;
+  printf("kmem lock: %ld acquires, %ld spins; free pages %ld before, %ld after\n",
+         acq, after.nspin - before.nspin, before.nfree, after.nfree);
+  if (acq == 0)
+    return fail("the lock counted no acquisitions: count them in "
+                "acquire() (lk->nacquire)");
+  if (acq < 4 * k * rounds)
+    return fail("the lock counted too few acquisitions: count every "
+                "acquisition in acquire(), after the lock is taken");
+  if (after.nfree != before.nfree)
+    return fail("pages were lost: is the allocator's lock back in kalloc() "
+                "and kfree()?");
+  *e = k * rounds;
+  return 0;
+}
+
+#ifdef USYSCALL // Lab 5 code: only once the shared page exists
+// Lab 5: k children (k from the code) each check that ugetpid(), which
+// reads the page shared with the kernel, agrees with getpid(). Then one
+// more child tries to write to that page: it must be killed.
+static int
+lab5(const char *nonce, uint64 *e)
+{
+  int k = hexval(nonce) % 6 + 2; // 2 .. 7
+  int status;
+
+  for (int i = 0; i < k; i++) {
+    int pid = fork();
+    if (pid < 0)
+      return fail("fork failed");
+    if (pid == 0)
+      exit(ugetpid() == getpid() ? 0 : 1);
+    wait(&status);
+    if (status == -1)
+      return fail("a child was killed when it read the shared page: map "
+                  "it at USYSCALL, readable from user mode (PTE_R | PTE_U)");
+    if (status != 0)
+      return fail("ugetpid() did not return the child's pid: map "
+                  "p->usyscall, the page that holds it");
+  }
+  printf("ugetpid() matches getpid() in %d processes\n", k);
+
+  printf("now a child writes to the shared page; the kernel should kill it:\n");
+  int pid = fork();
+  if (pid < 0)
+    return fail("fork failed");
+  if (pid == 0) {
+    *(volatile int *)USYSCALL = 0;
+    exit(0);
+  }
+  wait(&status);
+  if (status == 0)
+    return fail("the child could write to the shared page: map it "
+                "without PTE_W");
+  printf("it was killed: the shared page is read-only\n");
+  *e = k;
+  return 0;
+}
+#endif
+
 // Lab-specific evidence: something only a working xv6 for that lab produces.
 static int
 evidence(int lab, const char *nonce, uint64 *e)
@@ -252,6 +345,12 @@ evidence(int lab, const char *nonce, uint64 *e)
     return lab2(nonce, e);
   case 3:
     return lab3(nonce, e);
+  case 4:
+    return lab4(nonce, e);
+#ifdef USYSCALL
+  case 5:
+    return lab5(nonce, e);
+#endif
   default:
     return fail("this xv6 has no proof for that lab yet: "
                 "get course updates with git pull upstream main");

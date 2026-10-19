@@ -8,6 +8,7 @@
 #include "spinlock.h"
 #include "riscv.h"
 #include "defs.h"
+#include "kmemstat.h"
 
 void freerange(void *pa_start, void *pa_end);
 
@@ -79,4 +80,20 @@ kalloc(void)
   if (r)
     memset((char *)r, 5, PGSIZE); // fill with junk
   return (void *)r;
+}
+
+// Lab 4: report the statistics of kmem.lock and count the free pages.
+void
+kmemstat(struct kmemstat *st)
+{
+  struct run *r;
+  uint64 n = 0;
+
+  acquire(&kmem.lock);
+  for (r = kmem.freelist; r; r = r->next)
+    n++;
+  st->nacquire = kmem.lock.nacquire;
+  st->nspin = kmem.lock.nspin;
+  release(&kmem.lock);
+  st->nfree = n;
 }

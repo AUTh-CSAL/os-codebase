@@ -23,3 +23,4 @@
 #define SYS_sync   22
 #define SYS_time   23
 #define SYS_getprocs 24 // Lab 3
+#define SYS_kmemstat 25 // Lab 4
