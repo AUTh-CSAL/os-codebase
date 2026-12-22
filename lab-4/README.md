@@ -319,7 +319,7 @@ lucky: try again. Some of what happened when we tried:
 
 ```text
 $ kalloctest
-scause=0xd sepc=0x80000b36 stval=0x101010101010101
+scause=0xd sepc=0x80000b36 stval=0x505050505050505
 panic: kerneltrap
 ```
 
@@ -329,15 +329,19 @@ kalloctest: out of memory
 kalloctest: out of memory
 ```
 
-The first time, the **kernel** crashed, on a load page fault at the address
-`0x0101010101010101`. That is no real address: `kfree()` fills every freed
-page with bytes of value 1, to catch mistakes. Two processors updated the
-free list at once, so the same page was handed out twice, and later freed
-twice. The second `kfree()` filled the page, already back in the list, with
-1s, overwriting its "next page" pointer, and the kernel followed that
-pointer. Another time, many free pages simply vanished from the list,
-and the processes ran out of memory. Same bug, different damage each time:
-that is what races do. (Your output may be garbled, too: two processors
+Most times, the **kernel** crashed, on a load page fault at the address
+`0x0505050505050505`. That is no real address: to catch mistakes,
+`kalloc()` fills every page it hands out with bytes of value 5, and
+`kfree()` fills every page it takes back with bytes of value 1. Each free
+page keeps the address of the next free page in its first bytes. Two
+processors updated the free list at once, so a page was handed out while
+it was still in the list. Filling it with 5s overwrote its "next page"
+pointer, and the next `kalloc()` followed that pointer. You may also see
+`0x0101010101010101`: then a page was freed twice, and the second
+`kfree()` filled it with 1s while it was already back in the list.
+Another time, many free pages simply vanished from the list, and the
+processes ran out of memory. Same bug, different damage each time: that
+is what races do. (Your output may be garbled, too: two processors
 printing their panic messages at the same time.)
 
 Put the lock back, with `git restore kernel/kalloc.c`, and check that
